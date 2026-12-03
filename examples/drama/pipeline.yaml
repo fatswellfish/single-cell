@@ -1,0 +1,285 @@
+pipeline: 短剧流水线-产品推广竖屏
+version: 1
+
+# ── 环境：定义一次，工序里用 env: <id> 引用 ──────────────────
+env:
+  local:
+    kind: local
+    note: 本机。素材不出本机，符合 no_cloud 约束
+  comfy:
+    kind: local
+    note: 出图引擎（ComfyUI/FLUX）。用 local 而非 http：未启动时不至于让整条线判死
+  h3:
+    kind: local
+    note: 图生视频引擎（MiniMax H3）。与出图共用显卡，串行不并行
+  edit:
+    kind: local
+    note: 后期剪辑（ffmpeg 拼合 + 字幕烧录）
+
+stages:
+  # ────────────────────────────────────────────────────────
+  - id: brief
+    name: 一句话卖点
+
+    inputs:
+      - name: 产品资料
+        from: asset
+        source: assets/product.md
+        purpose: 卖点必须从产品真实功能来，不许编造宣传语
+        required: true
+        check: 文档里写清了产品解决什么问题
+      - name: 受众
+        from: human
+        source: 用户指定
+        purpose: 决定用什么场景和语言，经销商和实验室人员看到的点不一样
+        required: true
+
+    factors:
+      env: local
+      executor:
+        kind: human
+      sop:
+        - 用一句话写出这部剧要讲清的那一个问题
+        - 写出这句话是给谁看的
+        - 写出看完应该记住的一个点
+      forbidden:
+        - 不许写超过一句的卖点
+        - 不许使用无法验证的效果描述
+      params:
+        max_chars: 60
+
+    outputs:
+      - name: 卖点卡
+        path: work/brief.md
+        kind: file
+
+    exit_check:
+      verifier: human
+      criteria:
+        - 卖点是一句话且不超过 60 字
+        - 写明了受众是谁
+        - 记忆点只有一个
+      on_fail: stop
+
+  # ────────────────────────────────────────────────────────
+  - id: script
+    name: 分镜脚本
+
+    inputs:
+      - name: 卖点卡
+        from: upstream
+        source: brief
+        purpose: 每一镜都必须服务那一句卖点，不为好看加无关镜头
+        required: true
+        check: brief 已验收通过
+      - name: 时长与画幅
+        from: config
+        source: work/format.yaml
+        purpose: 决定镜头数上限与出图分辨率
+        required: true
+
+    factors:
+      env: local
+      executor:
+        kind: model
+        model: local-llm
+        endpoint: model-map.yaml
+      sop:
+        - 按「问题—冲突—解法—效果」四段写，每段 1-2 镜
+        - 每镜写清：画面内容、景别、时长、台词或字幕
+        - 每镜不超过 6 秒
+      forbidden:
+        - 不许出现产品以外的品牌标识
+        - 不许写需要真实员工出镜的镜头
+        - 不许超过总时长上限
+      params:
+        max_shots: 8
+        per_shot_seconds: 6
+
+    outputs:
+      - name: 分镜表
+        path: work/shots.yaml
+        kind: file
+
+    exit_check:
+      verifier: human
+      criteria:
+        - 镜头数不超过 8
+        - 每镜时长不超过 6 秒
+        - 四段结构齐全
+        - 没有需要真实员工出镜的镜头
+      on_fail: retry_stage
+
+  # ────────────────────────────────────────────────────────
+  - id: keyframe
+    name: 首帧出图
+
+    inputs:
+      - name: 分镜表
+        from: upstream
+        source: script
+        purpose: 每镜按分镜表里的画面描述生成首帧
+        required: true
+        check: 分镜表已通过 script 验收
+      - name: 产品外观参考
+        from: asset
+        source: assets/product_ref.png
+        purpose: 锁定产品外形与配色，不许生成走样的产品
+        required: true
+
+    factors:
+      env: comfy
+      executor:
+        kind: command
+        command: python tools/gen_keyframe.py
+      sop:
+        - 先只生成第 1 镜的一张，验过再批量
+        - 逐镜生成，结果存 work/keyframes/<镜号>.png
+      forbidden:
+        - 不许改动产品外形与配色
+        - 不许在画面里加分镜表以外的文字
+        - 不许跳过首张验证直接跑全部
+      params:
+        first_shot_gate: true
+
+    outputs:
+      - name: 首帧图
+        path: work/keyframes/
+        kind: dir
+
+    exit_check:
+      verifier: human
+      criteria:
+        - 产品外形与参考图一致
+        - 画面里没有多余文字
+        - 每镜都有一张对应的首帧
+      on_fail: retry_stage
+
+  # ────────────────────────────────────────────────────────
+  - id: video
+    name: 图生视频
+
+    inputs:
+      - name: 首帧图
+        from: upstream
+        source: keyframe
+        purpose: 每张首帧生成一段与分镜时长一致的视频
+        required: true
+        check: 首帧已通过 keyframe 验收
+      - name: 分镜表
+        from: upstream
+        source: script
+        purpose: 提供每镜的运动描述与时长
+        required: true
+
+    factors:
+      env: h3
+      executor:
+        kind: command
+        command: python tools/gen_video.py
+      sop:
+        - 逐镜生成，存 work/clips/<镜号>.mp4
+        - 每镜生成完核对时长与分镜表一致
+      forbidden:
+        - 不许改变首帧里的人物与产品
+        - 不许超出分镜表规定的时长
+      params:
+        serial_only: true
+
+    outputs:
+      - name: 视频片段
+        path: work/clips/
+        kind: dir
+
+    exit_check:
+      verifier: model
+      criteria:
+        - 每段时长与分镜表一致
+        - 人物形象在各镜之间保持一致
+        - 产品没有被生成得变形
+      on_fail: back_to:keyframe
+
+  # ────────────────────────────────────────────────────────
+  - id: voice
+    name: 配音与字幕
+
+    inputs:
+      - name: 分镜表
+        from: upstream
+        source: script
+        purpose: 提供每镜的台词，配音要逐镜对齐
+        required: true
+
+    factors:
+      env: local
+      executor:
+        kind: command
+        command: python tools/gen_voice.py
+      sop:
+        - 按镜生成配音，存 work/audio/<镜号>.wav
+        - 生成带时间轴的字幕 work/subtitles.srt
+      forbidden:
+        - 不许改台词文字
+        - 不许把配音时长压得比画面对不上
+
+    outputs:
+      - name: 配音
+        path: work/audio/
+        kind: dir
+      - name: 字幕
+        path: work/subtitles.srt
+        kind: file
+
+    exit_check:
+      verifier: human
+      criteria:
+        - 每镜配音与台词逐字一致
+        - 字幕时间轴与画面同步
+      on_fail: retry_stage
+
+  # ────────────────────────────────────────────────────────
+  - id: compose
+    name: 拼合出片
+
+    inputs:
+      - name: 视频片段
+        from: upstream
+        source: video
+        purpose: 按镜号顺序拼成成片
+        required: true
+      - name: 配音
+        from: upstream
+        source: voice
+        purpose: 混进成片音轨
+        required: true
+      - name: 字幕
+        from: upstream
+        source: voice
+        purpose: 烧录进画面
+        required: true
+
+    factors:
+      env: edit
+      executor:
+        kind: command
+        command: ffmpeg -f concat -i work/list.txt -vf subtitles=work/subtitles.srt -c:a aac out/final.mp4
+      sop:
+        - 按镜号顺序生成拼合清单
+        - 拼合视频并混入配音
+        - 烧录字幕
+      forbidden:
+        - 不许改变画幅与分辨率
+        - 不许丢掉任何一镜
+
+    outputs:
+      - name: 成片
+        path: out/final.mp4
+        kind: file
+
+    exit_check:
+      verifier: human
+      criteria:
+        - 成片时长与分镜表总时长一致
+        - 每一镜都在成片里
+        - 字幕清晰可读、没有超出画面
+      on_fail: back_to:video

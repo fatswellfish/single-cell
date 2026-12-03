@@ -1,0 +1,12 @@
+{
+  "name": "single-cell",
+  "label": "单细胞",
+  "description": "把生产过程拆成工序，每道工序限定环境/SOP/执行者/验收，按定义线性推进。",
+  "icon": "CircuitBoard",
+  "version": "0.1.0",
+  "tab": {
+    "path": "/single-cell",
+    "position": "end"
+  },
+  "api": "plugin_api.py"
+}

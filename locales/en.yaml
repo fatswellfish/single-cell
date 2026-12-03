@@ -1,0 +1,85 @@
+# Single Cell — language pack (English)
+# Keys mirror zh.yaml exactly. Missing keys fall back to Chinese with a warning.
+
+meta:
+  name: "Single Cell"
+  name_en: "Single Cell"
+  tagline: "Agents build cells · you watch status and approve"
+
+common:
+  refresh: "Refresh"
+  back: "Back"
+  cancel: "Cancel"
+  next: "Next"
+  start: "Start"
+  loading: "Loading…"
+  retry: "Retry"
+
+list:
+  new_cell: "＋ New cell"
+  empty_title: "No cells yet"
+  empty_desc: "A cell turns a repeated job into an ordered chain of stages a program can execute."
+  empty_action: "Create your first cell"
+  progress: "stages {done}/{total}"
+  read_failed: "Read failed: {error}"
+
+create:
+  title: "Create your first cell"
+  desc: "A cell is one chain of stages serving exactly one target output. You don't split the stages yourself — the agent asks them out of you, following the methodology."
+  name_label: "Give your cell a name"
+  name_placeholder: "e.g. Baby first-birthday photos, Drama episode 1"
+  sent_new_chat: "Started in a new chat. The agent will first ask what you need to deliver."
+  sent_draft: "The instruction is in your input box — press Enter to begin."
+  no_host_capability: "This host cannot open a new chat. Copy the text below, or use the CLI."
+  start_failed: "Start failed: {error}"
+  copy_prompt: "Copy instruction"
+  copied: "Copied ✓"
+  copy_failed: "Selected — press Ctrl+C"
+
+stage:
+  state_pending: "Pending"
+  state_done: "Done"
+  state_blocked: "Blocked"
+  need_gate: "Needs approval"
+  approved: "Approved"
+  executor: "Executor"
+  verifier: "Verified by"
+  env: "Env"
+  approve_action: "Looks right — approve"
+  approve_failed: "Approval failed: {error}"
+  path: "Path"
+
+methodology:
+  title: "Methodology"
+  open: "View methodology"
+
+lang:
+  switch: "Language"
+  zh: "中文"
+  en: "English"
+
+cli:
+  list_empty: "No cells yet. Data dir: {root}"
+  parse_failed: "[parse failed] {error}"
+  not_found: "No such cell: {name}"
+  illegal_name: "Illegal cell name"
+  usage_new: "Usage: cell_cli.py new \"cell name\""
+  usage_show: "Usage: cell_cli.py show <cell name>"
+  usage_gate: "Usage: cell_cli.py gate <cell name> <stage id>"
+  unknown_cmd: "Unknown command: {cmd}"
+  gate_marker: "Marker: {path}"
+  no_methodology: "Methodology file not found"
+
+prompt:
+  intro: "Read the single-cell methodology (skill: single-cell-builder, or GET /api/plugins/single-cell/methodology) and help me create a cell named \"{name}\"."
+  steps_header: "Follow the six steps strictly:"
+  step1: "1. Question 1 is OPEN: ask only what job this thing does, in my own words. No options, no preset form, no quantity or pass-bar yet. Re-state my answer back for confirmation, and label clearly which parts are mine and which are your guesses."
+  step2: "2. From question 2 on, CLOSED: one dimension per turn (artifact -> end state -> quantity -> pass bar -> boundary), 2-4 options each, each with its cost. Anchor every question in my own words."
+  step3: "3. Work stages backwards from the output YOURSELF -- do not ask me. Then write the four elements per stage (inputs / factors / outputs / exit check)."
+  step4: "4. Ask me once per stage who verifies it, stage by stage."
+  step5: "5. Run validate(), then the self-check."
+  step6: "6. Keep the whole interview within 15 questions; if you exceed it, wrap up into a draft and leave the rest for round two."
+  step7: "7. Ask only these: purpose / artifact / end state / quantity / pass bar / boundary / input source / executor / forbidden / verifier. Everything else you work out yourself."
+  step8: "8. Never ask: ports, environment variables, domains, which model to call first, which file to read requirements from, how to name fields -- those are design conclusions, not design inputs."
+  discipline: "Rules: one question at a time; never decide the verifier for me; never invent paths, ports or counts -- ask me. After every answer, tell me which field it went into."
+  unnamed: "Untitled cell"

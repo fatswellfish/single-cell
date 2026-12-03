@@ -1,0 +1,262 @@
+pipeline: 软件流水线-需求到上线
+version: 1
+
+# ── 环境：定义一次，工序里用 env: <id> 引用 ──────────────────
+env:
+  repo:
+    kind: local
+    note: 本地开发仓，代码改动与测试都在这里发生
+  staging:
+    kind: local
+    note: 预发环境，部署到这里的服务可回滚
+  prod:
+    kind: human
+    note: 正式环境。部署动作必须由人确认后才执行
+
+stages:
+  # ────────────────────────────────────────────────────────
+  - id: spec
+    name: 需求定性
+
+    inputs:
+      - name: 需求原文
+        from: human
+        source: 用户口述或文档
+        purpose: 定义这次要解决什么问题，是后续所有工序的上游依据
+        required: true
+        check: 能用一句话说清「谁在什么场景下遇到什么问题」
+
+    factors:
+      env: repo
+      executor:
+        kind: human
+      sop:
+        - 用一句话写下这次解决的问题
+        - 写下这次明确不做什么
+        - 写下一个能判断做没做成的验收条件
+      forbidden:
+        - 不许在这一步讨论技术选型
+        - 不许写下没有任何依据的数字
+      params:
+        max_lines: 20
+
+    outputs:
+      - name: 需求说明
+        path: docs/spec.md
+        kind: file
+
+    exit_check:
+      verifier: human
+      criteria:
+        - 有且仅有一句问题描述
+        - 至少列出一条明确不做的边界
+        - 验收条件能被回答成 是/否
+      on_fail: stop
+
+  # ────────────────────────────────────────────────────────
+  - id: design
+    name: 方案与工序拆分
+
+    inputs:
+      - name: 需求说明
+        from: upstream
+        source: spec
+        purpose: 方案必须逐条对应需求说明里的问题与边界，不许夹带需求外的东西
+        required: true
+        check: 需求说明已通过 spec 的验收
+
+    factors:
+      env: repo
+      executor:
+        kind: model
+        model: local-llm
+        endpoint: model-map.yaml
+      sop:
+        - 把需求拆成可在一次会话内完成的改动单元
+        - 每个单元写明改哪些文件、怎么验证
+        - 标出单元之间的先后依赖
+      forbidden:
+        - 不许一次规划超过 5 个单元的改动
+        - 不许在方案里写具体的函数实现
+
+    outputs:
+      - name: 改动清单
+        path: docs/plan.md
+        kind: file
+
+    exit_check:
+      verifier: model
+      criteria:
+        - 每个改动单元都能单独验证
+        - 没有跨单元的循环依赖
+        - 单元总数不超过 5
+      on_fail: back_to:spec
+
+  # ────────────────────────────────────────────────────────
+  - id: implement
+    name: 按清单实现
+
+    inputs:
+      - name: 改动清单
+        from: upstream
+        source: design
+        purpose: 只做清单上的单元，不许顺手改别的文件
+        required: true
+        check: 清单已通过 design 的验收
+      - name: 现有代码
+        from: asset
+        source: repo
+        purpose: 在现有结构上改，不许新建平行目录另起一套
+        required: true
+
+    factors:
+      env: repo
+      executor:
+        kind: bot
+        profile: dev-executor
+      sop:
+        - 按清单顺序逐个单元实现
+        - 每个单元改完立刻跑该单元的单测
+        - 单测不过就不进入下一个单元
+      forbidden:
+        - 不许改清单外的文件
+        - 不许跳过失败的测试
+        - 不许用注释掉测试的方式让它变绿
+
+    outputs:
+      - name: 代码改动
+        path: repo/
+        kind: dir
+      - name: 单测结果
+        path: .cell/test.log
+        kind: file
+
+    exit_check:
+      verifier: bot
+      verifier_ref: dev-reviewer
+      criteria:
+        - 全部单测通过
+        - 改动文件与改动清单一致
+        - 没有新增被注释掉的测试
+      on_fail: retry_stage
+
+  # ────────────────────────────────────────────────────────
+  - id: review
+    name: 独立审查
+
+    inputs:
+      - name: 代码改动
+        from: upstream
+        source: implement
+        purpose: 审查对象就是本次 diff，不是整个仓库
+        required: true
+        check: implement 的验收已通过
+      - name: 改动清单
+        from: upstream
+        source: design
+        purpose: 用来判断有没有做清单外的事
+
+    factors:
+      env: repo
+      executor:
+        kind: bot
+        profile: dev-reviewer
+      sop:
+        - 对着 diff 逐条读
+        - 每条问题写明文件与行号
+        - 给出 pass 或 fail 的结论
+      forbidden:
+        - 不许只写「整体看起来没问题」
+        - 不许自己改代码（审查者不改代码）
+
+    outputs:
+      - name: 审查结论
+        path: .cell/review.json
+        kind: file
+
+    exit_check:
+      verifier: human
+      criteria:
+        - 结论是 pass 或 fail 之一
+        - 若有问题，每条都带文件与行号
+      on_fail: back_to:implement
+
+  # ────────────────────────────────────────────────────────
+  - id: deploy-staging
+    name: 部署到预发
+
+    inputs:
+      - name: 审查结论
+        from: upstream
+        source: review
+        purpose: 只有 pass 才允许部署，这一步是硬闸
+        required: true
+        check: review.json 里 verdict 等于 pass
+
+    factors:
+      env: staging
+      executor:
+        kind: command
+        command: python tools/deploy.py --target staging
+      sop:
+        - 执行部署命令
+        - 等待健康检查通过
+      forbidden:
+        - 不许在部署前修改任何代码
+        - 不许跳过健康检查直接报完成
+
+    outputs:
+      - name: 预发地址
+        path: .cell/staging.url
+        kind: file
+
+    exit_check:
+      verifier: human
+      criteria:
+        - 预发地址能打开
+        - 关键功能在预发上点一遍没问题
+      on_fail: stop
+
+  # ────────────────────────────────────────────────────────
+  - id: deploy-prod
+    name: 上线到正式
+
+    inputs:
+      - name: 预发验收
+        from: upstream
+        source: deploy-staging
+        purpose: 预发已被人验过才允许动正式
+        required: true
+        check: staging 放行标记存在
+      - name: 回滚方案
+        from: config
+        source: docs/rollback.md
+        purpose: 上线前必须知道怎么退回去，没有回滚方案不许上线
+        required: true
+        check: 写清了回滚命令和验证方式
+
+    factors:
+      env: prod
+      executor:
+        kind: human
+      sop:
+        - 人执行上线命令
+        - 上线后立刻验证关键功能
+        - 有问题立即按回滚方案退回
+      forbidden:
+        - 不许在无人确认的情况下自动上线
+        - 不许在没有回滚方案时上线
+      params:
+        requires_human_confirm: true
+
+    outputs:
+      - name: 线上版本
+        path: .cell/prod.release
+        kind: file
+
+    exit_check:
+      verifier: human
+      criteria:
+        - 线上关键功能已验证可用
+        - 已记录本次上线版本号
+      on_fail: stop

@@ -1,0 +1,91 @@
+# 单细胞 —— 语言包（中文基准）
+#
+# 约定
+# ----
+# 1. 这个文件是唯一真源。三套 UI（desktop / dashboard / CLI）都从这里取词。
+# 2. key 用点分层级，语义命名。
+# 3. 值里 {name} 是占位符，两边语言必须同名。
+# 4. 新增文案先加中文，再加英文。
+
+meta:
+  name: 单细胞
+  name_en: Single Cell
+  tagline: 造细胞是 agent 的活 · 这里看状态和放行
+
+common:
+  refresh: 刷新
+  back: 返回
+  cancel: 取消
+  next: 下一步
+  start: 开始
+  loading: 读取中…
+  retry: 重试
+
+list:
+  new_cell: ＋ 新建细胞
+  empty_title: 你还没有细胞
+  empty_desc: 一个细胞，就是把一个重复要做的事，拆成能被程序按顺序执行的工序。
+  empty_action: 开始创建你的第一个细胞
+  progress: "工序 {done}/{total}"
+  read_failed: "读取失败：{error}"
+
+create:
+  title: 开始创建你的第一个细胞
+  desc: 一个细胞 = 一条只为一个目标产物服务的工序链。你不用自己拆工序——agent 会按方法论一步步问出来。
+  name_label: 给你的细胞起个名字吧
+  name_placeholder: 例如：宝宝周岁照片、短剧第一集
+  sent_new_chat: 已在新会话里开始。agent 会先问你：最终要交出什么。
+  sent_draft: 指令已放进输入框，按回车发送即可开始。
+  no_host_capability: 这个宿主没有开新会话的能力。可以先复制下面这段，或改用 CLI。
+  start_failed: "启动失败：{error}"
+  copy_prompt: 复制这段话
+  copied: 已复制 ✓
+  copy_failed: 已选中，按 Ctrl+C
+
+stage:
+  state_pending: 待跑
+  state_done: 完成
+  state_blocked: 阻塞
+  need_gate: 待放行
+  approved: 已放行
+  executor: 执行者
+  verifier: 验收
+  env: 环境
+  approve_action: 我确认，放行
+  approve_failed: "放行失败：{error}"
+  path: 路径
+
+methodology:
+  title: 方法论
+  open: 查看方法论
+
+lang:
+  switch: 语言
+  zh: 中文
+  en: English
+
+cli:
+  list_empty: "还没有细胞。数据目录：{root}"
+  parse_failed: "[解析失败] {error}"
+  not_found: "没有这个细胞：{name}"
+  illegal_name: 非法细胞名
+  usage_new: '用法：cell_cli.py new "细胞名"'
+  usage_show: 用法：cell_cli.py show <细胞名>
+  usage_gate: 用法：cell_cli.py gate <细胞名> <工序id>
+  unknown_cmd: "未知命令：{cmd}"
+  gate_marker: "标记：{path}"
+  no_methodology: 方法论文件不存在
+
+prompt:
+  intro: "读单细胞方法论（skill: single-cell-builder，或 GET /api/plugins/single-cell/methodology），帮我创建细胞「{name}」。"
+  steps_header: 严格按六步法：
+  step1: "1. 第1问开放：只问我这东西要干什么活，用我自己的话说。不许给选项、不许预设形态、不许问数量或判据。拿到回答先复述确认，把「我说的」和「你猜的」分开摆。"
+  step2: "2. 第2问起封闭：一次只收一个维度（产物→到哪为止→数量→达标线→边界），每题给2-4个带代价的选项。每题都要锚在我的原话上。"
+  step3: "3. 倒推工序——这一步你自己推，不许问我。然后每道工序写四要素（输入/流程因子/产出/验收）。"
+  step4: "4. 每道工序问我一次谁验收，问到哪道问哪道。"
+  step5: "5. 跑 validate()，再过一遍自检。"
+  step6: "6. 全程问数不超过15问；超过就收尾成初稿，剩下的留给第二轮。"
+  step7: "7. 只问这一批：用途/产物/到哪为止/数量/达标线/边界/素材位置/执行者/禁止项/谁验收。除此之外一律自己推。"
+  step8: "8. 不许问：端口、环境变量、域名、先调哪个模型、需求从哪个文件读、字段怎么命名——这些是设计结论，不是设计输入。"
+  discipline: "纪律：一次只问一个问题；不许替我决定谁验收；不许编造路径/端口/数量——不确定就问我。每答完一轮，告诉我这句回答进了哪个字段。"
+  unnamed: 未命名细胞

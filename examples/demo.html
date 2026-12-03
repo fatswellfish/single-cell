@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>单细胞 · 两个流水线示例</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:var(--font-ui,system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif);
+        color:var(--foreground,#e6e6e6);background:transparent;font-size:13px;line-height:1.55}
+  .tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+  .tab{padding:6px 14px;border-radius:8px;border:1px solid var(--border,#333);
+        background:transparent;color:var(--muted-foreground,#999);cursor:pointer;font-size:13px}
+  .tab.on{color:var(--foreground,#fff);border-color:var(--accent,#4a9eff);
+           box-shadow:inset 0 0 0 1px var(--accent,#4a9eff)}
+  .cell{display:none} .cell.on{display:block}
+  h2{margin:0 0 3px;font-size:16px;font-weight:600}
+  .sub{color:var(--muted-foreground,#999);font-size:12px}
+  .ok{color:#3fb950;margin-left:8px} .bad{color:#d9534f;margin-left:8px}
+  .envs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
+  .env{border:1px solid var(--border,#333);border-radius:8px;padding:6px 10px;
+        display:flex;gap:8px;align-items:baseline;font-size:12px}
+  .env b{color:var(--foreground,#fff)} .env span{color:var(--accent,#4a9eff)}
+  .env em{color:var(--muted-foreground,#999);font-style:normal}
+  .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));
+        gap:12px;padding:2px;align-items:start}
+  .stage{border:1px solid var(--border,#333);border-radius:10px;
+          padding:11px 12px;background:var(--card,rgba(255,255,255,.02));position:relative;
+          overflow-wrap:break-word;word-break:break-word}
+  .st-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .num{font-size:11px;color:var(--muted-foreground,#999);font-variant-numeric:tabular-nums}
+  .st-name{font-weight:600;font-size:13px;flex:1 1 auto}
+  .chip{font-size:10px;padding:1px 6px;border-radius:9px;border:1px solid}
+  .kind-human{color:#e3b341;border-color:#e3b341}
+  .kind-model{color:#a371f7;border-color:#a371f7}
+  .kind-command{color:#4a9eff;border-color:#4a9eff}
+  .kind-bot{color:#3fb950;border-color:#3fb950}
+  .ver-human{color:#e3b341;border-color:#e3b341}
+  .ver-model{color:#a371f7;border-color:#a371f7}
+  .ver-bot{color:#3fb950;border-color:#3fb950}
+  .rows{display:flex;flex-direction:column;gap:5px}
+  .r{display:flex;gap:6px;align-items:flex-start}
+  .k{flex:0 0 52px;color:var(--muted-foreground,#999);font-size:11px;padding-top:1px;
+      white-space:nowrap}
+  .v{flex:1 1 auto;min-width:0;margin:0;padding:0;list-style:none;font-size:11.5px}
+  .v li{margin-bottom:2px} .v li b{font-weight:600}
+  .v .p{color:var(--muted-foreground,#999);display:block;font-size:11px}
+  .forbid li{color:#d9534f} .check li{color:#3fb950}
+  .forbid li::before{content:"✕ ";font-size:9px}
+  .check li::before{content:"✓ ";font-size:9px}
+  .none{color:var(--muted-foreground,#666)}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:11px;
+        color:var(--accent,#4a9eff);background:rgba(74,158,255,.08);
+        padding:0 4px;border-radius:3px}
+  .who{margin-top:8px;padding-top:7px;border-top:1px dashed var(--border,#333);
+        font-size:11px;color:var(--muted-foreground,#999)}
+  .note{margin-top:16px;padding:10px 12px;border-left:2px solid var(--accent,#4a9eff);
+         color:var(--muted-foreground,#999);font-size:11.5px}
+  .note b{color:var(--foreground,#fff)}
+</style></head><body>
+
+<div class="tabs">
+  <button class="tab on" data-t="software">软件流水线 · 需求到上线</button>
+  <button class="tab" data-t="drama">短剧流水线 · 产品推广竖屏</button>
+</div>
+
+
+  <div class="cell software on" data-cell>
+    <div class="cell-head">
+      <div>
+        <h2>软件流水线-需求到上线</h2>
+        <div class="sub">6 道工序 · 3 个环境 <span class="ok">validate 通过</span></div>
+      </div>
+    </div>
+    <div class="envs"><div class="env"><b>repo</b><span>local</span><em>本地开发仓，代码改动与测试都在这里发生</em></div><div class="env"><b>staging</b><span>local</span><em>预发环境，部署到这里的服务可回滚</em></div><div class="env"><b>prod</b><span>human</span><em>正式环境。部署动作必须由人确认后才执行</em></div></div>
+    <div class="flow">
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">01</span>
+        <span class="st-name">需求定性</span>
+        <span class="chip kind-human">人工执行</span>
+        <span class="chip ver-human">人工验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>需求原文</b><span class="p">定义这次要解决什么问题，是后续所有工序的上游依据</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许在这一步讨论技术选型</li><li>不许写下没有任何依据的数字</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>docs/spec.md</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>有且仅有一句问题描述</li><li>至少列出一条明确不做的边界</li><li>验收条件能被回答成 是/否</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">停下等人</div></div>
+      </div>
+      <div class="who">执行：<code>人</code></div>
+    </section>
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">02</span>
+        <span class="st-name">方案与工序拆分</span>
+        <span class="chip kind-model">模型执行</span>
+        <span class="chip ver-model">模型验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>需求说明</b><span class="p">方案必须逐条对应需求说明里的问题与边界，不许夹带需求外的东西</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许一次规划超过 5 个单元的改动</li><li>不许在方案里写具体的函数实现</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>docs/plan.md</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>每个改动单元都能单独验证</li><li>没有跨单元的循环依赖</li><li>单元总数不超过 5</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">退回 spec</div></div>
+      </div>
+      <div class="who">执行：<code>local-llm</code></div>
+    </section>
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">03</span>
+        <span class="st-name">按清单实现</span>
+        <span class="chip kind-bot">机器人执行</span>
+        <span class="chip ver-bot">机器人验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>改动清单</b><span class="p">只做清单上的单元，不许顺手改别的文件</span></li><li><b>现有代码</b><span class="p">在现有结构上改，不许新建平行目录另起一套</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许改清单外的文件</li><li>不许跳过失败的测试</li><li>不许用注释掉测试的方式让它变绿</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>repo/</code><code>.cell/test.log</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>全部单测通过</li><li>改动文件与改动清单一致</li><li>没有新增被注释掉的测试</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">重做本工序</div></div>
+      </div>
+      <div class="who">执行：<code>dev-executor</code></div>
+    </section>
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">04</span>
+        <span class="st-name">独立审查</span>
+        <span class="chip kind-bot">机器人执行</span>
+        <span class="chip ver-human">人工验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>代码改动</b><span class="p">审查对象就是本次 diff，不是整个仓库</span></li><li><b>改动清单</b><span class="p">用来判断有没有做清单外的事</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许只写「整体看起来没问题」</li><li>不许自己改代码（审查者不改代码）</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>.cell/review.json</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>结论是 pass 或 fail 之一</li><li>若有问题，每条都带文件与行号</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">退回 implement</div></div>
+      </div>
+      <div class="who">执行：<code>dev-reviewer</code></div>
+    </section>
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">05</span>
+        <span class="st-name">部署到预发</span>
+        <span class="chip kind-command">命令执行</span>
+        <span class="chip ver-human">人工验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>审查结论</b><span class="p">只有 pass 才允许部署，这一步是硬闸</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许在部署前修改任何代码</li><li>不许跳过健康检查直接报完成</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>.cell/staging.url</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>预发地址能打开</li><li>关键功能在预发上点一遍没问题</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">停下等人</div></div>
+      </div>
+      <div class="who">执行：<code>python tools/deploy.py --target staging</code></div>
+    </section>
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">06</span>
+        <span class="st-name">上线到正式</span>
+        <span class="chip kind-human">人工执行</span>
+        <span class="chip ver-human">人工验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>预发验收</b><span class="p">预发已被人验过才允许动正式</span></li><li><b>回滚方案</b><span class="p">上线前必须知道怎么退回去，没有回滚方案不许上线</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许在无人确认的情况下自动上线</li><li>不许在没有回滚方案时上线</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>.cell/prod.release</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>线上关键功能已验证可用</li><li>已记录本次上线版本号</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">停下等人</div></div>
+      </div>
+      <div class="who">执行：<code>人</code></div>
+    </section></div>
+  </div>
+
+  <div class="cell drama" data-cell>
+    <div class="cell-head">
+      <div>
+        <h2>短剧流水线-产品推广竖屏</h2>
+        <div class="sub">6 道工序 · 4 个环境 <span class="ok">validate 通过</span></div>
+      </div>
+    </div>
+    <div class="envs"><div class="env"><b>local</b><span>local</span><em>本机。素材不出本机，符合 no_cloud 约束</em></div><div class="env"><b>comfy</b><span>local</span><em>出图引擎（ComfyUI/FLUX）。用 local 而非 http：未启动时不至于让整条线判死</em></div><div class="env"><b>h3</b><span>local</span><em>图生视频引擎（MiniMax H3）。与出图共用显卡，串行不并行</em></div><div class="env"><b>edit</b><span>local</span><em>后期剪辑（ffmpeg 拼合 + 字幕烧录）</em></div></div>
+    <div class="flow">
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">01</span>
+        <span class="st-name">一句话卖点</span>
+        <span class="chip kind-human">人工执行</span>
+        <span class="chip ver-human">人工验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>产品资料</b><span class="p">卖点必须从产品真实功能来，不许编造宣传语</span></li><li><b>受众</b><span class="p">决定用什么场景和语言，经销商和实验室人员看到的点不一样</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许写超过一句的卖点</li><li>不许使用无法验证的效果描述</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>work/brief.md</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>卖点是一句话且不超过 60 字</li><li>写明了受众是谁</li><li>记忆点只有一个</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">停下等人</div></div>
+      </div>
+      <div class="who">执行：<code>人</code></div>
+    </section>
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">02</span>
+        <span class="st-name">分镜脚本</span>
+        <span class="chip kind-model">模型执行</span>
+        <span class="chip ver-human">人工验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>卖点卡</b><span class="p">每一镜都必须服务那一句卖点，不为好看加无关镜头</span></li><li><b>时长与画幅</b><span class="p">决定镜头数上限与出图分辨率</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许出现产品以外的品牌标识</li><li>不许写需要真实员工出镜的镜头</li><li>不许超过总时长上限</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>work/shots.yaml</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>镜头数不超过 8</li><li>每镜时长不超过 6 秒</li><li>四段结构齐全</li><li>没有需要真实员工出镜的镜头</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">重做本工序</div></div>
+      </div>
+      <div class="who">执行：<code>local-llm</code></div>
+    </section>
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">03</span>
+        <span class="st-name">首帧出图</span>
+        <span class="chip kind-command">命令执行</span>
+        <span class="chip ver-human">人工验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>分镜表</b><span class="p">每镜按分镜表里的画面描述生成首帧</span></li><li><b>产品外观参考</b><span class="p">锁定产品外形与配色，不许生成走样的产品</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许改动产品外形与配色</li><li>不许在画面里加分镜表以外的文字</li><li>不许跳过首张验证直接跑全部</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>work/keyframes/</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>产品外形与参考图一致</li><li>画面里没有多余文字</li><li>每镜都有一张对应的首帧</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">重做本工序</div></div>
+      </div>
+      <div class="who">执行：<code>python tools/gen_keyframe.py</code></div>
+    </section>
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">04</span>
+        <span class="st-name">图生视频</span>
+        <span class="chip kind-command">命令执行</span>
+        <span class="chip ver-model">模型验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>首帧图</b><span class="p">每张首帧生成一段与分镜时长一致的视频</span></li><li><b>分镜表</b><span class="p">提供每镜的运动描述与时长</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许改变首帧里的人物与产品</li><li>不许超出分镜表规定的时长</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>work/clips/</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>每段时长与分镜表一致</li><li>人物形象在各镜之间保持一致</li><li>产品没有被生成得变形</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">退回 keyframe</div></div>
+      </div>
+      <div class="who">执行：<code>python tools/gen_video.py</code></div>
+    </section>
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">05</span>
+        <span class="st-name">配音与字幕</span>
+        <span class="chip kind-command">命令执行</span>
+        <span class="chip ver-human">人工验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>分镜表</b><span class="p">提供每镜的台词，配音要逐镜对齐</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许改台词文字</li><li>不许把配音时长压得比画面对不上</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>work/audio/</code><code>work/subtitles.srt</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>每镜配音与台词逐字一致</li><li>字幕时间轴与画面同步</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">重做本工序</div></div>
+      </div>
+      <div class="who">执行：<code>python tools/gen_voice.py</code></div>
+    </section>
+    <section class="stage">
+      <div class="st-head">
+        <span class="num">06</span>
+        <span class="st-name">拼合出片</span>
+        <span class="chip kind-command">命令执行</span>
+        <span class="chip ver-human">人工验收</span>
+      </div>
+      <div class="rows">
+        <div class="r"><span class="k">输入</span><ul class="v"><li><b>视频片段</b><span class="p">按镜号顺序拼成成片</span></li><li><b>配音</b><span class="p">混进成片音轨</span></li><li><b>字幕</b><span class="p">烧录进画面</span></li></ul></div>
+        <div class="r"><span class="k">禁止</span><ul class="v forbid"><li>不许改变画幅与分辨率</li><li>不许丢掉任何一镜</li></ul></div>
+        <div class="r"><span class="k">产出</span><div class="v"><code>out/final.mp4</code></div></div>
+        <div class="r"><span class="k">验收判据</span><ul class="v check"><li>成片时长与分镜表总时长一致</li><li>每一镜都在成片里</li><li>字幕清晰可读、没有超出画面</li></ul></div>
+        <div class="r"><span class="k">不合格</span><div class="v">退回 video</div></div>
+      </div>
+      <div class="who">执行：<code>ffmpeg -f concat -i work/list.txt -vf subtitles=work/subtitles.srt -c:a aac out/final.mp4</code></div>
+    </section></div>
+  </div>
+
+<div class="note">
+  <b>这两份是真定义，不是示意图。</b>页面上每个工序的输入、禁止项、产出路径、验收判据，
+  都从 <code>examples/*/pipeline.yaml</code> 直接读出来渲染，并且已经过 <code>validate()</code>。
+  <br>执行者四形态（人工 / 模型 / 命令 / 机器人）在两条线上都出现了 —— 换任何 agent 框架都不影响。
+  <br>颜色即责任人：<span style="color:#e3b341">黄=人</span> ·
+  <span style="color:#a371f7">紫=模型</span> ·
+  <span style="color:#4a9eff">蓝=命令</span> ·
+  <span style="color:#3fb950">绿=机器人</span>。
+</div>
+
+<script>
+  document.querySelectorAll('.tab').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.dataset.t;
+      document.querySelectorAll('.tab').forEach(function (x) {
+        x.classList.toggle('on', x === b);
+      });
+      document.querySelectorAll('.cell').forEach(function (c) {
+        c.classList.toggle('on', c.classList.contains(t));
+      });
+    });
+  });
+</script>
+</body></html>

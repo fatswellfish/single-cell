@@ -1,0 +1,4 @@
+name: single-cell
+version: 0.1.0
+description: "单细胞：把一个目标产物的生产过程拆成工序，每道工序限定环境/SOP/执行者/验收，由程序按定义线性推进。不内置任何业务——流水线由你定义。"
+api: dashboard/plugin_api.py
