@@ -9,14 +9,30 @@
 **主选：**
 
 ```
-把项目从 agent 的记忆里搬出来，存到文件系统上。一个 cell = 一个目标产物 + 一条工序链 + 磁盘上的状态；段与段只通过产物交接，不走对话记忆。引擎不调模型，执行者四形态可插拔，领域无关。
+为什么叫单细胞：一层膜，膜内只有这个项目自己的东西——没有别的项目的笔记、没有上一轮废弃的方案、没有无关文档串味。项目存磁盘不存记忆，段与段只通过产物交接。引擎不调模型，执行者四形态可插拔，领域无关。
 ```
 
 **备选（更短）：**
 
 ```
-Memory-decoupled production harness: a project lives on disk, not in the agent's context. YAML stages, deterministic gates, no LLM in the engine.
+Memory-decoupled production harness. One cell = one membrane: only this project's own files inside. No cross-contamination from other projects or stale notes. YAML stages, deterministic gates, no LLM in the engine.
 ```
+
+---
+
+## 名字释义（对外必讲，别省）
+
+**单细胞 = 单纯，不是小。**
+
+| 别人可能误解 | 实际意思 |
+|---|---|
+| 「把任务切得很细」 | 切细只是手段。重点是**边界**：膜内只放这个项目自己的东西 |
+| 「比大项目小一号」 | 一个 cell 可以是一条六工序的生产线，规模不限 |
+| 「生物学概念」 | 借它的本意——独立成体、互不沾染 |
+
+**要避开的具体病**：同一个目录躺着三个项目的笔记，模型把 A 的需求当成 B 的约束；上一轮废弃的方案还在上下文里，这一轮又用上；某个文档的"推荐配置"其实属于另一个产品线。
+
+⇒ 这不是模型笨，是**信息没有边界**。
 
 ---
 
